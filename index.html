@@ -702,20 +702,47 @@ html,body{background:var(--bg)}
 .camera-option b{display:grid;place-items:center;margin-left:auto;border-radius:50%;width:34px;height:34px;color:#fff;background:var(--grad);flex:none;font-size:20px}
 @media(max-height:500px){.camera-hint,.camera-view>.tip{display:none}}
 
+/* Épocas festivas */
+.scene{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.scene canvas{position:absolute;left:0;width:100%;display:block}
+.scene-land{bottom:0;height:190px}
+.scene-air{top:0;height:100%}
+.scene-top{top:env(safe-area-inset-top);height:60px}
+.scene-enter-active,.scene-leave-active{transition:opacity .9s}
+.scene-enter-from,.scene-leave-to{opacity:0}
+#app{background:var(--bg)}
+.screen{background:transparent}
+.main{transition:padding-top .5s var(--out)}
+.main.dressed{padding-top:calc(46px + env(safe-area-inset-top))}
+.main.dressed .footer{margin-top:0}
+.logo.txt{position:relative;z-index:2;padding:0;line-height:1}
+.logo[disabled]{cursor:default}
+.costume{position:absolute;left:-132px;top:-132px;width:320px;height:320px;pointer-events:none}
+.force>span{position:relative}
+.trim{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.season-switch{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:var(--subtle);color:var(--text);border-radius:20px;padding:14px 16px;margin:10px 0 18px}
+.season-switch span{flex:1}
+.season-switch b{display:block;font-size:15px;font-weight:750}
+.season-switch small{display:block;font-size:12.5px;color:var(--text2);line-height:1.35;margin-top:2px}
+.season-switch i{width:52px;height:32px;border-radius:99px;background:var(--muted);flex:none;position:relative;transition:background .25s}
+.season-switch i::after{content:'';position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .35s var(--spring)}
+.season-switch i.on{background:var(--a500)}
+.season-switch i.on::after{transform:translateX(20px)}
     </style>
 </head>
 <body>
 
 <div id="app" v-cloak>
+    <transition name="scene"><season-scene v-if="season && ready" :key="season" :season="season" :running="!sheet && !S.labelOpen" :scroll="$refs.screen"></season-scene></transition>
     <div class="screen" :inert="!!sheet||S.labelOpen" :class="{ behind: !!sheet }" ref="screen">
-        <main class="main">
+        <main class="main" :class="{ dressed: season }">
 
             <!-- Cabeçalho -->
             <div class="hdr enter" style="--i:0">
-            <div class="logo txt">FP</div>
+            <button class="logo txt" :disabled="!season" aria-label="Festejar" @click="party">FP<season-costume v-if="season" :key="season" :season="season" :bursts="bursts"></season-costume></button>
                 <div>
                 <h1>Forçar Preço</h1>
-                <div class="season">{{ season.name || 'O teu ajudante de caixa' }}</div>
+                <div class="season">{{ seasonName }}</div>
 
                 </div>
             <div class="more" @keydown.esc.stop="menu=false">
@@ -730,6 +757,7 @@ html,body{background:var(--bg)}
 
             <!-- Botão principal -->
             <button class="force tap enter" style="--i:1" :class="{ compact: showResult }" @click="openSheet('assistant')">
+                <season-trim v-if="season" :key="season" :season="season"></season-trim>
                 <span class="force-ico"><glyph name="robot"></glyph></span>
                 <span style="min-width:0">
                     <b>Forçar preço</b>
@@ -1182,6 +1210,11 @@ html,body{background:var(--bg)}
                 <span>{{ o.label }}</span>
             </button>
         </div>
+        <div class="opt-lbl" style="margin-top:22px">ÉPOCAS FESTIVAS</div>
+        <button class="season-switch" role="switch" :aria-checked="S.seasonal" @click="setSeasonal(!S.seasonal)">
+            <span><b>Decorações</b><small>Natal, Carnaval, Santos Populares e outras datas.</small></span>
+            <i :class="{ on: S.seasonal }"></i>
+        </button>
         <template #footer>
             <div class="sheet-foot"><button class="btn-primary tap" style="width:100%" @click="$emit('close')">Pronto</button></div>
         </template>
@@ -1619,7 +1652,12 @@ Adiciona os maços que faltam a partir do Catálogo.<button class="chip-btn tap"
 
     function normalizar(s) { return String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim(); }
 
-    // Épocas festivas (Halloween, Natal, Ano Novo, Páscoa)
+    // ============================================================ ÉPOCAS FESTIVAS (igual à app Android)
+    // Tudo é desenhado em canvas, atrás dos cartões: grinalda no topo, coisas a flutuar e uma paisagem em baixo.
+    const EPOCAS = {
+        ano: 'Feliz Ano Novo', namorados: 'Dia dos Namorados', carnaval: 'Bom Carnaval', pascoa: 'Boa Páscoa', abril: '25 de Abril',
+        santos: 'Santos Populares', halloween: 'Especial Halloween', martinho: 'São Martinho', natal: 'Edição de Natal'
+    };
     function epoca(data) {
         const ano = data.getFullYear(), mes = data.getMonth() + 1, dia = data.getDate(), f = Math.floor;
         const G = ano % 19, C = f(ano / 100);
@@ -1627,14 +1665,313 @@ Adiciona os maços que faltam a partir do Catálogo.<button class="chip-btn tap"
         const I = H - f(H / 28) * (1 - f(29 / (H + 1)) * f((21 - G) / 11));
         const J = (ano + f(ano / 4) + I + 2 - C + f(C / 4)) % 7;
         const L = I - J, mesP = 3 + f((L + 40) / 44), diaP = L + 28 - 31 * f(mesP / 4);
-        const pascoa = new Date(ano, mesP - 1, diaP), inicio = new Date(pascoa); inicio.setDate(pascoa.getDate() - 7);
-        const hoje = new Date(ano, mes - 1, dia);
-        if (mes === 10 && dia >= 20) return { logo: '🎃', icon: '👻', name: 'Especial Halloween', font: "'Creepster', cursive" };
-        if (mes === 12 && dia <= 26) return { logo: '🎄', icon: '🎅', name: 'Edição de Natal', font: "'Mountains of Christmas', cursive" };
-        if ((mes === 12 && dia >= 27) || (mes === 1 && dia <= 6)) return { logo: '🎆', icon: '🥂', name: 'Feliz Ano Novo', font: "'Dancing Script', cursive" };
-        if (hoje >= inicio && hoje <= pascoa) return { logo: '🐰', icon: '🍫', name: 'Boa Páscoa', font: "'Chewy', cursive" };
-        return { logo: 'FP', icon: '', name: '', font: '' };
+        // Dias desde a Páscoa (em UTC, para a mudança da hora não contar)
+        const daPascoa = Math.round((Date.UTC(ano, mes - 1, dia) - Date.UTC(ano, mesP - 1, diaP)) / 864e5);
+        if (mes === 12) return dia <= 26 ? 'natal' : 'ano';
+        if (mes === 1 && dia <= 6) return 'ano';
+        if (mes === 2 && dia === 14) return 'namorados'; // o dia 14 ganha sempre, mesmo no Carnaval
+        if (daPascoa >= -51 && daPascoa <= -47) return 'carnaval';
+        if (mes === 2 && dia >= 10 && dia <= 13) return 'namorados';
+        if (daPascoa >= -7 && daPascoa <= 0) return 'pascoa';
+        if (mes === 4 && dia >= 23 && dia <= 25) return 'abril';
+        if (mes === 6 && dia >= 10) return 'santos';
+        if (mes === 10 && dia >= 20) return 'halloween';
+        if (mes === 11 && dia >= 5 && dia <= 11) return 'martinho';
+        return '';
     }
+
+    const Festa = (() => {
+        const PARTY = ['#f43f5e', '#f59e0b', '#10b981', '#0ea5e9', '#a855f7'];
+        const AUTUMN = ['#ea580c', '#d97706', '#b45309', '#ca8a04'], PINKS = ['#f43f5e', '#ec4899', '#fb7185'];
+        const PASTELS = ['#f9a8d4', '#fcd34d', '#6ee7b7', '#93c5fd', '#c4b5fd'];
+        const GOLD = '#fbbf24', RED = '#dc2626', STEM = '#15803d', TAU = Math.PI * 2;
+        const { sin, cos, abs, min, max, PI } = Math;
+        let g, theme; // contexto e tema do desenho em curso
+
+        const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+        const fade = (h, a) => { const [r, v, b] = rgb(h); return `rgba(${r},${v},${b},${max(0, min(1, a))})`; };
+        const lerp = (a, b, t) => { const x = rgb(a), y = rgb(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
+        const random = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+        function temaAtual() {
+            const p = PALETTES[S.color], dark = isDark();
+            return { dark, bg: dark ? lerp('#05070d', p[6], .07) : lerp('#f8fafc', p[0], .55), a400: p[3], a600: p[5] };
+        }
+        const at = (x, y, s, deg, draw) => { g.save(); g.translate(x, y); g.rotate(deg * PI / 180); g.scale(s, s); draw(); g.restore(); };
+        const fill = (path, color) => { g.fillStyle = color; g.fill(path); };
+        const circle = (x, y, r, color) => { g.fillStyle = color; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
+        const oval = (x, y, w, h, color) => { g.fillStyle = color; g.beginPath(); g.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, TAU); g.fill(); };
+        const rect = (x, y, w, h, color) => { g.fillStyle = color; g.fillRect(x, y, w, h); };
+        const round = (x, y, w, h, r, color) => {
+            r = min(r, w / 2, h / 2); g.fillStyle = color; g.beginPath(); g.moveTo(x + r, y);
+            g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.fill();
+        };
+        const line = (x1, y1, x2, y2, w, color) => { g.strokeStyle = color; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); };
+
+        // ---------- Formas, centradas em 0,0 ----------
+        const P = Object.fromEntries(Object.entries({
+            heart: 'M0 8C-15-2-8-13 0-5C8-13 15-2 0 8Z',
+            petal: 'M0-7Q7 0 0 7Q-5 0 0-7Z',
+            leaf: 'M0-11C9-5 7 5 0 10C-7 5-9-5 0-11Z',
+            egg: 'M0-9C5-9 7-1 7 2C7 7 4 9 0 9C-4 9-7 7-7 2C-7-1-5-9 0-9Z',
+            flag: 'M-6 0L6 0L0 12Z',
+            balloon: 'M-3.5 9C-12 1-9-10 0-10C9-10 12 1 3.5 9Z',
+            bat: 'M0-2L2-5L3.4-2C6-7 12-7 16-3Q11.5-2 10.5 2Q7 0 5 3Q2 2 0 6Q-2 2-5 3Q-7 0-10.5 2Q-11.5-2-16-3C-12-7-6-7-3.4-2L-2-5Z',
+            mask: 'M0-3C6-8 13-7 16-9C16 2 10 8 4 4Q0 1-4 4C-10 8-16 2-16-9C-13-7-6-8 0-3Z',
+            nut: 'M0-12C5-9 13-6 12 3C11 9-11 9-12 3C-13-6-5-9 0-12Z',
+            nutBase: 'M-11.6 3Q0-1 11.6 3C10 9-10 9-11.6 3Z'
+        }).map(([k, d]) => [k, new Path2D(d)]));
+        P.frill = new Path2D();
+        for (let i = 0; i < 9; i++) { const a = i / 9 * TAU, c = new Path2D(); c.arc(cos(a) * 5.5, sin(a) * 4.6, 3.6, 0, TAU); P.frill.addPath(c); }
+        { const c = new Path2D(); c.arc(0, 0, 5, 0, TAU); P.frill.addPath(c); }
+        const shape = (d, color) => fill(new Path2D(d), color);
+
+        function carnation() {
+            shape('M-3.5 5L3.5 5L1.5 13L-1.5 13Z', STEM); fill(P.frill, RED);
+            at(0, -.6, .64, 20, () => fill(P.frill, '#ef4444')); at(0, -1, .3, 0, () => fill(P.frill, '#b91c1c'));
+        }
+        function leaf(color, a = 1) { fill(P.leaf, fade(color, a)); line(0, -8, 0, 14, 1.2, `rgba(0,0,0,${.18 * a})`); }
+        function egg(color) {
+            fill(P.egg, color); const w = 'rgba(255,255,255,.85)'; line(-5.6, -1, 5.6, -1, 1.8, w); [-3.6, 0, 3.6].forEach(x => circle(x, 3.6, 1, w));
+        }
+        function sparkle(color, r) {
+            const q = r * .16; g.fillStyle = color; g.beginPath(); g.moveTo(0, -r);
+            g.quadraticCurveTo(q, -q, r, 0); g.quadraticCurveTo(q, q, 0, r); g.quadraticCurveTo(-q, q, -r, 0); g.quadraticCurveTo(-q, -q, 0, -r); g.fill();
+        }
+        function chestnut() { fill(P.nut, '#7c2d12'); fill(P.nutBase, '#d6a36b'); line(-7, -3, -3.5, -6, 1.8, 'rgba(255,255,255,.4)'); }
+        function pumpkin() {
+            round(-2, -17, 4.4, 8, 2, STEM); oval(-18, -12, 36, 25, '#c2410c'); oval(-14.5, -12.5, 29, 26, '#ea580c'); oval(-7.5, -13, 15, 27, '#f97316');
+            shape('M-9 0L-5.5-6L-2.4 0Z M9 0L5.5-6L2.4 0Z M-10 3Q0 7 10 3Q0 14-10 3Z', '#fef08a');
+        }
+        function pine(green, snow) {
+            rect(-3, -8, 6, 14, lerp(green, '#78350f', .5));
+            [[-8, 19, 26], [-25, 15, 22], [-40, 11, 22]].forEach(([y, half, tall]) => {
+                shape(`M${-half} ${y}L0 ${y - tall}L${half} ${y}Z`, green);
+                const h = half * .36, b = y - tall * .64; shape(`M${-h} ${b}L0 ${y - tall}L${h} ${b}Q0 ${y - tall * .45} ${-h} ${b}Z`, snow);
+            });
+        }
+        function snowman() {
+            const body = theme.dark ? '#d7deea' : '#ffffff', edge = lerp(body, theme.a400, .35);
+            [[-9, 13], [-29, 9.5]].forEach(([y, r]) => { circle(0, y, r + .9, edge); circle(0, y, r, body); });
+            circle(-3.4, -31, 1.2, '#1f2937'); circle(3.4, -31, 1.2, '#1f2937'); shape('M0-29.5L8-27.5L0-26.8Z', '#f97316');
+            round(-8.5, -22.5, 17, 4, 2, RED); round(3, -21, 4, 11, 2, RED);
+        }
+        function bunny(fur) {
+            [[-5, -10], [5, 10]].forEach(([x, r]) => at(x, -22, 1, r, () => { oval(-4.4, -23, 8.8, 27, fur); oval(-2.1, -19, 4.2, 19, '#f9a8d4'); }));
+            circle(0, -13, 13, fur); circle(-4.6, -15, 1.5, '#1f2937'); circle(4.6, -15, 1.5, '#1f2937'); shape('M-2-11.4L2-11.4L0-9.2Z', '#f472b6');
+        }
+        function spider(color) {
+            for (let i = 0; i < 4; i++) { const y = -2.5 + i * 1.9; [-1, 1].forEach(s => { line(0, y * .5, s * 7, y - 3 + i, 1.1, color); line(s * 7, y - 3 + i, s * 9, y + 2.4 + i, 1.1, color); }); }
+            circle(0, 2, 4.6, color); circle(0, -3, 3, color);
+        }
+        function cobweb(x, y, r, color) {
+            const sp = [0, 1, 2, 3, 4].map(i => { const a = PI / 2 * (1 + i / 4); return [cos(a), sin(a)]; });
+            sp.forEach(([a, b]) => line(x, y, x + a * r, y + b * r, 1.1, color));
+            [.34, .6, .88].forEach(k => {
+                g.beginPath(); g.moveTo(x + sp[0][0] * r * k, y + sp[0][1] * r * k);
+                for (let i = 1; i < 5; i++) { const a = sp[i - 1], b = sp[i], m = r * k * .41; g.quadraticCurveTo(x + (a[0] + b[0]) * m, y + (a[1] + b[1]) * m, x + b[0] * r * k, y + b[1] * r * k); }
+                g.stroke();
+            });
+        }
+
+        // ---------- Uma coisinha da época ----------
+        function motif(e, i, a, beat) {
+            if (e === 'natal') {
+                const snow = theme.dark ? '#ffffff' : lerp('#7db5f5', theme.a400, .4);
+                if (i % 4) circle(0, 0, 3.2, fade(snow, a * .8));
+                else for (let n = 0; n < 3; n++) { const x = cos(n * PI / 3) * 7, y = sin(n * PI / 3) * 7; line(x, y, -x, -y, 1.5, fade(snow, a)); }
+            } else if (e === 'ano') sparkle(fade(GOLD, a * (.6 + .4 * sin(beat))), 7);
+            else if (e === 'namorados') fill(P.heart, fade(PINKS[i % 3], a));
+            else if (e === 'carnaval') {
+                const c = fade(PARTY[i % 5], a), flip = .25 + .75 * abs(cos(beat));
+                if (i % 3) rect(-5, -3.5 * flip, 10, 7 * flip, c); else circle(0, 0, 3.4, c);
+            } else if (e === 'pascoa') fill(P.petal, fade(PASTELS[i % 5], a));
+            else if (e === 'abril') fill(P.petal, fade(RED, a * .85));
+            else if (e === 'santos') { fill(P.balloon, fade(PARTY[i % 5], a)); rect(-3, 9, 6, 2.6, fade(GOLD, a)); }
+            else if (e === 'halloween') { g.save(); g.scale(.72 + .28 * sin(beat), 1); fill(P.bat, fade(theme.dark ? '#c4b5fd' : '#4c1d95', a * .9)); g.restore(); }
+            else if (e === 'martinho') leaf(AUTUMN[i % 4], a);
+        }
+
+        // ---------- A flutuar ----------
+        function motes(e, w) {
+            const base = { natal: 34, carnaval: 22, halloween: 6, ano: 12, santos: 12 }[e] || 13;
+            const n = Math.round(base * min(3, max(1, w / 420))), r = random(Object.keys(EPOCAS).indexOf(e) * 31 + 7);
+            return Array.from({ length: n }, (_, i) => ({ i, x: (i * .618 + r() * .08) % 1, y: r(), v: 13 + r() * 13, s: .55 + r() * .55, f: r() * TAU }));
+        }
+        const hush = y => max(.35, min(1, .35 + (y - 90) / 60)); // mais discreto atrás do título
+        function flutuar(e, list, t, w, h) {
+            if (e === 'ano') fireworks(t, w, h);
+            for (const m of list) {
+                const a = (theme.dark ? .6 : .5) * (.5 + m.s * .5);
+                if (e === 'halloween') {
+                    const px = (m.x * (w + 80) + t * m.v * 1.4) % (w + 80) - 40, y = h * (.06 + .16 * (m.i % 6)) + sin(t * .8 + m.f) * 16;
+                    at(m.i % 2 ? w - px : px, y, m.s, sin(t + m.f) * 8, () => motif(e, m.i, a * hush(y), t * 9 + m.f));
+                    continue;
+                }
+                const span = h + 60, go = (m.y * span + t * m.v * m.s) % span - 30, y = e === 'namorados' || e === 'santos' ? h - go : go;
+                const turn = e === 'natal' || e === 'santos' ? 0 : e === 'namorados' ? sin(t * .7 + m.f) * 14 : t * 24 * (m.i % 2 ? -1 : 1) + m.f * 57;
+                at(m.x * w + sin(t * .5 + m.f) * 14, y, m.s, turn, () => motif(e, m.i, a * hush(y), t * 2 + m.f));
+            }
+        }
+        function fireworks(t, w, h) {
+            for (let n = 0; n < 3; n++) {
+                const clock = t + n * 4.6 / 3, p = clock % 4.6 / 1.9; if (p >= 1) continue;
+                const r = random(Math.floor(clock / 4.6) * 17 + n), x = w * (.16 + .68 * r()), y = h * (.7 + .13 * r());
+                const c = fade([GOLD, ...PARTY][Math.floor(r() * 6)], (1 - p) * (theme.dark ? .85 : .65)), reach = (30 + 22 * r()) * (1 - (1 - p) ** 3);
+                for (let i = 0; i < 14; i++) {
+                    const a = i / 14 * TAU, ex = x + cos(a) * reach, ey = y + sin(a) * reach + 14 * p * p;
+                    line(x + cos(a) * reach * .62, y + sin(a) * reach * .62 + 10 * p * p, ex, ey, 1.8, c); circle(ex, ey, 1.9, c);
+                }
+            }
+        }
+
+        // ---------- Grinalda ----------
+        function grinalda(e, t, w) {
+            const cord = lerp(theme.bg, theme.dark ? '#ffffff' : '#111827', .3);
+            if (e === 'halloween') {
+                cobweb(w, 0, 58, fade(cord, .8));
+                const drop = 17 + sin(t * .7) * 8, x = w * .7 + sin(t * .9) * 2;
+                line(w * .7, -60, x, drop, 1, cord); at(x, drop + 4, 1, 0, () => spider(theme.dark ? '#c4b5fd' : '#3b0764')); return;
+            }
+            const n = max(3, Math.round(w / 140)), sw = w / n, sag = 15;
+            g.strokeStyle = cord; g.lineWidth = 1.2; g.beginPath(); g.moveTo(0, 0);
+            for (let i = 0; i < n; i++) g.quadraticCurveTo(sw * (i + .5), sag * 2, sw * (i + 1), 0);
+            g.stroke();
+            for (let i = 0; i < n * 5; i++) {
+                const f = (i % 5 + .5) / 5, x = sw * (Math.floor(i / 5) + f);
+                at(x, 4 * sag * f * (1 - f), 1, sin(t * 1.3 + i * .9) * 6, () => pendente(e, i, t));
+            }
+        }
+        function pendente(e, i, t) {
+            if (e === 'natal' || e === 'ano') {
+                const c = e === 'natal' ? ['#ef4444', GOLD, '#22c55e', '#3b82f6'][i % 4] : i % 2 ? '#fde68a' : GOLD, on = .5 + .5 * sin(t * 1.8 + i * 2.1);
+                circle(0, 6, 9, fade(c, .1 + .2 * on)); rect(-1.6, -.5, 3.2, 2.6, theme.dark ? '#6b7280' : '#4b5563');
+                at(0, 6.6, .52, 180, () => fill(P.egg, lerp(lerp(theme.bg, c, .55), c, on)));
+            } else if (e === 'santos' || e === 'carnaval') fill(P.flag, fade(PARTY[i % 5], .9));
+            else if (e === 'namorados') at(0, 6, .62, 0, () => fill(P.heart, PINKS[i % 3]));
+            else if (e === 'pascoa') at(0, 7, .78, 0, () => egg(PASTELS[i % 5]));
+            else if (e === 'abril') at(0, 5, i % 2 ? .55 : .62, 0, () => i % 2 ? fill(P.leaf, STEM) : carnation());
+            else if (e === 'martinho') at(0, 6, .66, 0, () => leaf(AUTUMN[i % 4]));
+        }
+
+        // ---------- Paisagem ----------
+        function paisagem(e, w, h) {
+            const mix = (c, light, dark) => lerp(theme.bg, c, theme.dark ? dark : light);
+            const hill = (rise, amp, waves, phase, color) => {
+                g.fillStyle = color; g.beginPath(); g.moveTo(0, h);
+                for (let i = 0; i <= 60; i++) g.lineTo(w * i / 60, h - rise - amp * sin(i / 60 * waves * TAU + phase));
+                g.lineTo(w, h); g.fill();
+            };
+            if (e === 'natal') {
+                hill(70, 16, 1.1, .4, mix(theme.a400, .2, .14));
+                const green = mix('#0f766e', .5, .42), snow = mix('#ffffff', .95, .45);
+                [[.07, 1], [.17, .7], [.72, .75], [.84, 1.25], [.96, .85]].forEach(([x, s]) => at(w * x, h - 38, s, 0, () => pine(green, snow)));
+                at(w * .84, h - 115.5, 1, 0, () => sparkle(GOLD, 8));
+                hill(40, 9, .8, 2.2, mix('#ffffff', 1, .16)); at(w * .36, h - 36, 1, 0, snowman);
+            } else if (e === 'ano') {
+                const r = random(11), wall = mix(theme.a600, .26, .3), lit = mix(GOLD, .85, .75);
+                for (let x = -6; x < w;) {
+                    const bw = 26 + r() * 22, tall = 42 + r() * 66; round(x, h - tall, bw - 3, tall + 8, 4, wall);
+                    for (let y = h - tall + 9; y < h - 12; y += 12) for (let wx = x + 6; wx < x + bw - 9; wx += 8) if (r() < .45) rect(wx, y, 3.6, 5, lit);
+                    x += bw;
+                }
+            } else if (e === 'santos') {
+                const r = random(4), k = theme.dark ? .3 : .42, walls = ['#fde68a', '#93c5fd', '#fda4af', '#a7f3d0'];
+                for (let x = -8, i = 0; x < w; i++) {
+                    const bw = 40 + r() * 16, tall = 46 + r() * 34, top = h - tall; rect(x, top, bw + .5, tall, lerp(theme.bg, walls[i % 4], k));
+                    shape(`M${x - 3} ${top}L${x + bw / 2} ${top - 17}L${x + bw + 3} ${top}Z`, lerp(theme.bg, '#c2410c', k + .16));
+                    [.22, .6].forEach(f => round(x + bw * f, top + 12, 8, 12, 4, lerp(theme.bg, GOLD, .8))); x += bw;
+                }
+            } else if (e === 'halloween') {
+                circle(w * .78, h - 120, 40, mix('#fdba74', .35, .22)); hill(62, 14, 1.2, 1, mix('#7c3aed', .2, .22));
+                [.56, .67].forEach(x => round(w * x, h - 72, 22, 46, 11, mix('#4c1d95', .36, .4))); hill(34, 7, .9, 2.6, mix('#4c1d95', .42, .46));
+                at(w * .15, h - 42, 1.25, -4, pumpkin); at(w * .29, h - 32, .8, 6, pumpkin); at(w * .88, h - 36, 1, 4, pumpkin);
+            } else if (e === 'martinho') {
+                hill(66, 15, 1.1, .2, mix('#f59e0b', .24, .16)); hill(38, 8, .9, 2.4, mix('#b45309', .34, .3));
+                // Posições a contar da margem, para o montinho ficar junto em qualquer largura
+                [[40, 34, 1.1, -12], [78, 34, .9, 10], [59, 50, 1, 4], [w - 74, 34, 1.15, 8], [w - 36, 34, .9, -10]].forEach(([x, y, s, r]) => at(x, h - y, s, r, chestnut));
+            } else if (e === 'pascoa') {
+                hill(64, 14, 1.1, .6, mix('#86efac', .4, .16)); at(w * .74, h - 44, 1, 0, () => bunny(mix('#ffffff', 1, .85))); hill(38, 7, .9, 2.2, mix('#22c55e', .42, .32));
+                [.1, .19, .3, .9].forEach((x, i) => at(w * x, h - 36 - i % 2 * 5, 1.25, (i - 1.5) * 9, () => egg(PASTELS[i])));
+            } else if (e === 'carnaval') {
+                const r = random(5), n = Math.round(110 * max(1, w / 420));
+                for (let i = 0; i < n; i++) { const up = r(); at(r() * w, h - 4 - up * up * 74, .8, r() * 180, () => rect(-5, -3, 10, 6, fade(PARTY[i % 5], .75 - up * .4))); }
+                at(w * .8, h - 60, 2.6, -10, () => {
+                    fill(P.mask, PARTY[4]); g.strokeStyle = GOLD; g.lineWidth = .9; g.stroke(P.mask);
+                    [[-7.4, 12], [7.4, -12]].forEach(([x, d]) => at(x, -1.6, 1, d, () => oval(-3.4, -1.8, 6.8, 3.6, 'rgba(255,255,255,.92)')));
+                });
+            } else if (e === 'namorados') {
+                hill(62, 14, 1.1, .4, mix('#fb7185', .18, .14));
+                [[.1, 1.5], [.22, 1.05], [.8, 1.2], [.91, 1.75]].forEach(([x, s], i) => {
+                    line(w * x, h - 30, w * x, h - 30 - 34 * s, 2.4, mix('#9f1239', .5, .5)); at(w * x, h - 33 - 34 * s, s * 1.5, 0, () => fill(P.heart, mix(PINKS[i % 3], .65, .6)));
+                });
+                hill(36, 7, .9, 2.4, mix('#f43f5e', .3, .28));
+            } else if (e === 'abril') {
+                hill(58, 12, 1.1, .5, mix('#86efac', .36, .15));
+                [[.07, 62], [.15, 84], [.24, 58], [.76, 60], [.85, 90], [.94, 66]].forEach(([x, tall], i) => {
+                    const lean = i % 2 ? -5 : 5; line(w * x, h, w * x + lean, h - tall, 2.4, mix(STEM, .85, .75));
+                    at(w * x + lean * .5 + 4, h - tall * .62, .7, 40, () => fill(P.leaf, mix(STEM, .8, .7))); at(w * x + lean, h - tall, 1.25, lean, carnation);
+                });
+                hill(26, 6, .9, 2.4, mix('#16a34a', .42, .34));
+            }
+        }
+
+        // ---------- Chapéu no logótipo (quadrado de 56) ----------
+        function chapeu(e) {
+            if (e === 'natal') at(43, 4, 1, 24, () => {
+                shape('M-15 2Q-8-20 8-18Q20-15 21-3Q15-9 11-8L15 2Z', RED); round(-18, -1, 36, 9, 4.5, '#ffffff'); circle(21, -1.4, 5, '#e5e7eb'); circle(21, -2, 4.6, '#ffffff');
+            });
+            else if (e === 'halloween') at(43, 4, 1, 18, () => {
+                oval(-21, -1, 42, 10, '#1e1b2e'); shape('M-12 4L-1-19L11-24L6-15L12 4Z', '#2e2a45'); shape('M-11.5 3L-9-3L10-3L12 3Z', '#f97316');
+                g.strokeStyle = GOLD; g.lineWidth = 1.6; g.strokeRect(-3, -3.4, 6, 6.6);
+            });
+            else if (e === 'ano' || e === 'carnaval') at(43, 5, 1, 22, () => {
+                const ny = e === 'ano'; shape('M-12 4L0-23L12 4Z', ny ? '#1e1b4b' : PARTY[0]);
+                [[-5, -1], [3, -3], [-1, -10], [7, 1]].forEach(([x, y], i) => circle(x, y, 1.8, ny ? GOLD : PARTY[(i + 1) % 5]));
+                round(-13, 2, 26, 4, 2, GOLD); at(0, -23, 1, 0, () => sparkle(GOLD, 8));
+            });
+            else if (e === 'pascoa') [[34, -12], [46, 14]].forEach(([x, r]) => at(x, 3, 1, r, () => { oval(-6, -24, 12, 30, '#ffffff'); oval(-3, -19, 6, 21, '#f9a8d4'); }));
+            else if (e === 'namorados') {
+                at(50, 4, 1.15, 14, () => { fill(P.heart, '#ffffff'); at(0, -.3, .78, 0, () => fill(P.heart, PINKS[0])); }); at(36, -5, .55, -12, () => fill(P.heart, PINKS[2]));
+            } else if (e === 'abril') { line(49, 4, 40, 22, 2.6, STEM); at(50, 2, 1.25, 20, carnation); }
+            else if (e === 'santos') at(47, 7, 1, 0, () => { // manjerico
+                line(3, -8, 9, -23, 1.2, '#d1d5db'); shape('M9-23L20-19L7-15Z', PARTY[0]); circle(0, -5, 10, '#16a34a');
+                [[-4, -8], [3, -9], [-1, -3], [5, -4]].forEach(([x, y]) => circle(x, y, 1.8, '#4ade80')); shape('M-8 1L8 1L5.5 12L-5.5 12Z', '#c2410c'); round(-9, -.5, 18, 4, 1.5, '#ea580c');
+            });
+            else if (e === 'martinho') { at(40, -1, .95, -38, () => leaf(AUTUMN[1])); at(50, 5, .95, 12, chestnut); }
+        }
+        function explosao(e, seed, p) {
+            const r = random(seed);
+            for (let i = 0; i < 24; i++) {
+                const a = (i / 24 + r() * .04) * TAU, d = (60 + r() * 70) * (1 - (1 - p) ** 3);
+                at(28 + cos(a) * d, 28 + sin(a) * d + 50 * p * p, .7 + r() * .5, r() * 360 + p * 200, () => motif(e, i, 1 - p, p * 14));
+            }
+        }
+
+        // ---------- Enfeite no botão principal ----------
+        function enfeite(e, w, h) {
+            if (e === 'natal') {
+                const drops = [9, 13, 8, 12, 10, 14, 8, 11, 9, 13, 9], st = w / 11;
+                [[2, 'rgba(0,0,0,.1)'], [0, '#ffffff']].forEach(([x, c]) => {
+                    g.fillStyle = c; g.beginPath(); g.moveTo(0, -2); g.lineTo(0, 8 + x);
+                    drops.forEach((d, i) => g.bezierCurveTo(i * st + st * .2, d + x + 3, i * st + st * .8, d + x + 3, (i + 1) * st, 6 + x)); g.lineTo(w, -2); g.fill();
+                });
+            } else if (e === 'halloween') cobweb(w, 0, 62, 'rgba(255,255,255,.34)');
+            else {
+                const c = 'rgba(255,255,255,.17)', p = { namorados: P.heart, carnaval: P.mask, pascoa: P.egg, abril: P.frill, santos: P.balloon, martinho: P.leaf }[e];
+                [[w - 78, 14, 1.7, 18], [w - 30, h - 10, 2.3, -20], [w - 118, h - 6, 1.5, 30]].forEach(([x, y, s, r]) => at(x, y, s, r, () => p ? fill(p, c) : sparkle(c, 11)));
+            }
+        }
+
+        /** Prepara o canvas para o ecrã e desenha em pixels CSS. */
+        function pintar(canvas, w, h, draw) {
+            if (!canvas || !w || !h) return;
+            const d = min(2.5, window.devicePixelRatio || 1), cw = Math.round(w * d), ch = Math.round(h * d);
+            if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+            g = canvas.getContext('2d'); theme = temaAtual(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cw, ch); g.setTransform(d, 0, 0, d, 0, 0); draw();
+        }
+        return { pintar, motes, flutuar, grinalda, paisagem, chapeu, explosao, enfeite };
+    })();
+    const semMovimento = () => !!window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     // ============================================================ 3. TEMAS (10 cores em dois tons, como na app Android)
     //                     50        100       300       400       500       600       700       g1        g2
@@ -1784,6 +2121,7 @@ Adiciona os maços que faltam a partir do Catálogo.<button class="chip-btn tap"
 
     const S = reactive({
         labelOpen:false,
+        seasonal: lerJSON('fp_epoca', true) !== false,
         themeMode: temaInicial(),
         color: (()=>{try {const key=localStorage.getItem('fp_cor');if(Object.hasOwn(PALETTES,key))return key}catch{}return 'indigo'})(),
         systemDark: window.matchMedia ? matchMedia('(prefers-color-scheme: dark)').matches : false,
@@ -1885,9 +2223,10 @@ Adiciona os maços que faltam a partir do Catálogo.<button class="chip-btn tap"
 
     // ============================================================ 6. COMPONENTES
     const app = createApp({
-        data: () => ({ sheet: null, menu:false, histOpen:false, copiedMain:false }),
+        data: () => ({ sheet: null, menu:false, histOpen:false, copiedMain:false, today: epoca(new Date()), bursts:0, ready:false }),
         computed: {
-            season: () => epoca(new Date()),
+            season() { return S.seasonal ? this.today : ''; },
+            seasonName() { return EPOCAS[this.season] || 'O teu ajudante de caixa'; },
             mainResult() { return mainResult(); },
             correction() { return mainCorrection(); },
             showResult() { return S.resultOpen && !!this.mainResult; },
@@ -1902,6 +2241,7 @@ Adiciona os maços que faltam a partir do Catálogo.<button class="chip-btn tap"
             pendingSummary: () => pendingSummary()
         },
         methods: {
+            party() { if (this.season) { this.bursts++; haptic(true); } },
             openSheet(s) {
                 this.menu=false; haptic();
                 if(!this.sheet) history.pushState({fp:'page'},'');
@@ -1949,6 +2289,11 @@ Adiciona os maços que faltam a partir do Catálogo.<button class="chip-btn tap"
             }
         },
         mounted() {
+            // A época muda à meia-noite, mesmo com a app aberta
+            const verDia = () => { this.today = epoca(new Date()); };
+            setInterval(verDia, 60000);
+            this.ready = true;
+            document.addEventListener('visibilitychange', verDia);
             document.addEventListener('keydown', e => { if(e.key==='Escape') this.goBack(); });
             document.addEventListener('pointerdown', e => { if(!e.target.closest('.more')) this.menu=false; });
             window.addEventListener('popstate', () => {
@@ -1960,6 +2305,81 @@ Adiciona os maços que faltam a partir do Catálogo.<button class="chip-btn tap"
         }
     });
     app.config.globalProperties = Object.assign(app.config.globalProperties, shared);
+
+    // ---------------------------------------------------------------- Épocas festivas
+    app.component('season-scene', {
+        props: { season: String, running: Boolean, scroll: Object },
+        template: '<div class="scene" aria-hidden="true"><canvas ref="land" class="scene-land"></canvas><canvas ref="air" class="scene-air"></canvas><canvas ref="top" class="scene-top"></canvas></div>',
+        watch: {
+            running() { this.play(); }
+        },
+        mounted() {
+            this.t = 20; this.last = 0;
+            this.ro = new ResizeObserver(() => this.layout()); this.ro.observe(this.$el);
+            this.stopTheme = Vue.watch(() => [S.color, S.themeMode, S.systemDark], () => this.layout());
+            this.onScroll = () => { this.$refs.top.style.transform = 'translateY(' + -this.scroll.scrollTop + 'px)'; };
+            this.scroll?.addEventListener('scroll', this.onScroll, { passive: true });
+            this.onShow = () => this.play(); document.addEventListener('visibilitychange', this.onShow);
+            this.layout(); this.play();
+        },
+        beforeUnmount() {
+            cancelAnimationFrame(this.raf); this.ro.disconnect(); this.stopTheme();
+            this.scroll?.removeEventListener('scroll', this.onScroll); document.removeEventListener('visibilitychange', this.onShow);
+        },
+        methods: {
+            layout() {
+                if (!this.$el) return;
+                this.w = this.$el.clientWidth; this.h = this.$el.clientHeight; this.list = Festa.motes(this.season, this.w);
+                Festa.pintar(this.$refs.land, this.w, 190, () => Festa.paisagem(this.season, this.w, 190)); this.draw();
+            },
+            draw() {
+                Festa.pintar(this.$refs.air, this.w, this.h, () => Festa.flutuar(this.season, this.list, this.t, this.w, this.h));
+                Festa.pintar(this.$refs.top, this.w, 60, () => Festa.grinalda(this.season, this.t, this.w));
+            },
+            // ~30 imagens por segundo; parado com uma página aberta, com a app escondida ou com "reduzir movimento"
+            play() {
+                cancelAnimationFrame(this.raf); this.last = 0;
+                if (!this.running || document.hidden || semMovimento()) return;
+                const step = now => {
+                    this.raf = requestAnimationFrame(step);
+                    if (!this.last) { this.last = now; return; }
+                    if (now - this.last < 30) return;
+                    this.t += Math.min(.1, (now - this.last) / 1000); this.last = now; this.draw();
+                };
+                this.raf = requestAnimationFrame(step);
+            }
+        }
+    });
+    app.component('season-costume', {
+        props: { season: String, bursts: Number },
+        template: '<canvas class="costume" aria-hidden="true"></canvas>',
+        watch: {
+            bursts(seed) {
+                if (semMovimento()) return;
+                cancelAnimationFrame(this.raf); let start = 0;
+                const step = now => { start = start || now; const p = (now - start) / 1300; this.draw(seed, p); if (p < 1) this.raf = requestAnimationFrame(step); };
+                this.raf = requestAnimationFrame(step);
+            }
+        },
+        mounted() { this.draw(0, 1); },
+        beforeUnmount() { cancelAnimationFrame(this.raf); },
+        methods: {
+            draw(seed, p) {
+                Festa.pintar(this.$el, 320, 320, () => {
+                    const g = this.$el.getContext('2d'); g.translate(132, 132); Festa.chapeu(this.season); if (p < 1) Festa.explosao(this.season, seed, p);
+                });
+            }
+        }
+    });
+    app.component('season-trim', {
+        props: { season: String },
+        template: '<canvas class="trim" aria-hidden="true"></canvas>',
+        mounted() {
+            this.ro = new ResizeObserver(() => { const e = this.$el, w = e.offsetWidth, h = e.offsetHeight; Festa.pintar(e, w, h, () => Festa.enfeite(this.season, w, h)); });
+            this.ro.observe(this.$el);
+        },
+        beforeUnmount() { this.ro.disconnect(); }
+    });
 
     const vectorPaths = {"search":["M17 10a7 7 0 1 1 -14 0a7 7 0 1 1 14 0 M15 15l6 6"],"clock":["M22 12a10 10 0 1 1 -20 0a10 10 0 1 1 20 0 M12 6v6l4 2"],"robot":["M7 6.8h10a4 4 0 0 1 4 4v5a4.2 4.2 0 0 1 -4.2 4.2H7.2A4.2 4.2 0 0 1 3 15.8v-5a4 4 0 0 1 4 -4Z","M12 6.5V3.6 M11.4 2.8a0.6 0.6 0 1 0 1.2 0a0.6 0.6 0 1 0 -1.2 0 M1 12v3 M23 12v3","M8.2 11.6v1.6 M15.8 11.6v1.6 M10 16.3Q12 17.6 14 16.3"],"calc":["M7.2 2.2h9.6a3.3 3.3 0 0 1 3.3 3.3v13a3.3 3.3 0 0 1 -3.3 3.3H7.2a3.3 3.3 0 0 1 -3.3 -3.3v-13a3.3 3.3 0 0 1 3.3 -3.3Z","M7.6 6.4h8.8 M7.6 8.3h8.8 M7.8 11.8h0.3 M11.9 11.8h0.3 M16 11.8h0.3 M7.8 15h0.3 M11.9 15h0.3 M7.8 18.2h0.3 M11.9 18.2h0.3 M16.2 15v3.2"],"pack":["M4 5.4A2.4 2.4 0 0 1 6.4 3H15a2.4 2.4 0 0 1 2.4 2.4v13.2A2.4 2.4 0 0 1 15 21H6.4A2.4 2.4 0 0 1 4 18.6Z","M4 8.8l6.7 2.6 6.7 -2.6 M8 16.8h4.5 M20.5 6.5v11"],"discount":["M3.3 4.9a1.8 1.8 0 0 1 1.8 -1.8h6.4a3 3 0 0 1 2.1 0.9l7.2 7.2a2.4 2.4 0 0 1 0 3.4l-6.1 6.1a2.4 2.4 0 0 1 -3.4 0L4 13.4a3 3 0 0 1 -0.7 -2.1Z","M7.3 7.1h0.1 M11.4 16.2l3.9 -6.5 M10.4 11.2h0.1 M16.2 14.8h0.1"],"share":["M12 15V2.5 M7.5 7L12 2.5 16.5 7 M5.4 10H5a2 2 0 0 0 -2 2v6a3 3 0 0 0 3 3h12a3 3 0 0 0 3 -3v-6a2 2 0 0 0 -2 -2h-0.4"],"palette":["M12 2.5a9.5 9.5 0 1 0 0 19c1.9 0 2.6 -1.4 1.9 -2.8l-0.3 -0.5c-0.8 -1.5 0.2 -3.2 2 -3.2h1.7c2.8 0 4.2 -1.6 4.2 -4.1C21.5 6.2 16.7 2.5 12 2.5Z","M6.7 12.3h0.3 M8.7 8.1h0.3 M13 6.8h0.3 M16.8 9.3h0.3"],"help":["M21.5 12a9.5 9.5 0 1 1 -19 0a9.5 9.5 0 1 1 19 0 M9 9.3a3 2.7 0 1 1 4.5 2.3Q12 12.5 12 14 M12 17.1h0.1"],"idea":["M8.8 17.4c0 -3.4 -3.3 -3.5 -3.3 -9a6.5 6.5 0 0 1 13 0c0 5.5 -3.3 5.6 -3.3 9Z M10.2 21H14 M12 17v-6 M10 9.8l2 1.7 2 -1.7"],"camera":["M9.3 3h5.4l2 3h2.5A2.8 2.8 0 0 1 22 8.8v8.4a2.8 2.8 0 0 1 -2.8 2.8H4.8A2.8 2.8 0 0 1 2 17.2V8.8A2.8 2.8 0 0 1 4.8 6h2.5Z M16 12.8a4 4 0 1 1 -8 0a4 4 0 1 1 8 0 M18.8 9.2h0.1"],"label":["M2.8 5a2.2 2.2 0 0 1 2.2 -2.2h7.3l8.4 8.4a2.4 2.4 0 0 1 0 3.4l-6 6a2.4 2.4 0 0 1 -3.4 0L2.8 12.2Z M8.9 7.5a1.4 1.4 0 1 1 -2.8 0a1.4 1.4 0 1 1 2.8 0"],"more":["M5 11.3a0.7 0.7 0 1 0 0 1.4a0.7 0.7 0 1 0 0 -1.4 M12 11.3a0.7 0.7 0 1 0 0 1.4a0.7 0.7 0 1 0 0 -1.4 M19 11.3a0.7 0.7 0 1 0 0 1.4a0.7 0.7 0 1 0 0 -1.4"],"star":["M12 2.6l3.1 6.3 7 1 -5 4.9 1.1 6.8 -6.2 -3.2 -6.2 3.2 1.1 -6.8 -5 -4.9 7 -1Z"],"arrow":["M4.5 12h15 M13 5l7 7 -7 7"],"back":["M19.5 12h-15 M11 5l-7 7 7 7"],"box":["M3 7l9 -5 9 5v10l-9 5 -9 -5z M3 7l9 5 9 -5 M12 12v10 M7.5 4.5l9 5"],"scale":["M6 4h12a3 3 0 0 1 3 3v11a3 3 0 0 1 -3 3H6a3 3 0 0 1 -3 -3V7a3 3 0 0 1 3 -3Z M7 9q5 -4 10 0l-2 4q-3 -1.4 -6 0Z M12 12l1 -3"],"copy":["M9 10a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2-2Z M15 5a2 2 0 0 0 -2-2H5a2 2 0 0 0 -2 2v9a2 2 0 0 0 2 2h1"],"check":["M5 12l4.5 4.5L19 7"],"close":["M5 5l14 14 M19 5L5 19"],"plus":["M4 12h16 M12 4v16"],"download":["M12 3v12 M7 10l5 5 5-5 M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"],"print":["M6 8V3h12v5 M6 17H4a2 2 0 0 1 -2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1 -2 2h-2 M6 14h12v7H6Z M17 11h1"]};
     const glyphs = {"🕘":"clock","🤖":"robot","🧮":"calc","🚬":"pack","%":"discount","📤":"share","🎨":"palette","❓":"help","💡":"idea","📷":"camera","🏷️":"label","★":"star","📦":"box","⚖️":"scale"};
@@ -2426,6 +2846,7 @@ Adiciona os maços que faltam a partir do Catálogo.<button class="chip-btn tap"
         data: () => ({ modes: [{ value: 'AUTO', label: '✨ Auto' }, { value: 'LIGHT', label: '☀️ Claro' }, { value: 'DARK', label: '🌙 Escuro' }] }),
         computed: { currentLabel() { return (PALETTE_OPTIONS.find(o => o.key === S.color) || PALETTE_OPTIONS[0]).label; } },
         methods: {
+            setSeasonal(v) { haptic(); S.seasonal = v; guardar('fp_epoca', v); },
             setMode(m) { S.themeMode = m; guardar('fp_tema', m); applyTheme(); },
             setColor(k) { if (k === S.color) return; haptic(); S.color = k; guardar('fp_cor', k); applyTheme(); }
         }
